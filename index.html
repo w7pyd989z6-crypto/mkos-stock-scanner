@@ -1,0 +1,170 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MKOS Live Barcode Scanner</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+      margin: 0;
+      padding: 16px;
+    }
+
+    .box {
+      max-width: 500px;
+      margin: auto;
+      background: white;
+      padding: 20px;
+      border-radius: 14px;
+    }
+
+    h2 {
+      margin-top: 0;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      margin-top: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #f5c400;
+      font-size: 16px;
+      font-weight: bold;
+    }
+
+    #reader {
+      margin-top: 16px;
+    }
+
+    #status {
+      margin-top: 14px;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="box">
+    <h2>MKOS Live Barcode Scanner</h2>
+
+    <p>Camera ကိုဖွင့်ပြီး ပစ္စည်း Barcode ကို scan လုပ်ပါ။</p>
+
+    <button onclick="startCamera()">Start Camera</button>
+    <button onclick="stopCamera()">Stop Camera</button>
+
+    <div id="reader"></div>
+    <div id="status">Camera မဖွင့်ရသေးပါ။</div>
+  </div>
+
+  <script>
+    let scanner = null;
+    let scanning = false;
+    let scanLocked = false;
+
+    const params = new URLSearchParams(window.location.search);
+    const returnTo = params.get("returnTo");
+
+    function setStatus(message) {
+      document.getElementById("status").textContent = message;
+    }
+
+    function validateReturnUrl(url) {
+      try {
+        const parsed = new URL(url);
+
+        return (
+          parsed.protocol === "https:" &&
+          (
+            parsed.hostname === "script.google.com" ||
+            parsed.hostname === "script.googleusercontent.com"
+          )
+        );
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function startCamera() {
+      if (!returnTo || !validateReturnUrl(returnTo)) {
+        setStatus("Return URL မမှန်ပါ။ Stock Count App ကနေ ပြန်ဖွင့်ပါ။");
+        return;
+      }
+
+      if (typeof Html5Qrcode === "undefined") {
+        setStatus("Barcode scanner library မဖွင့်နိုင်ပါ။ Internet စစ်ပါ။");
+        return;
+      }
+
+      if (scanning) return;
+
+      scanLocked = false;
+      scanner = new Html5Qrcode("reader");
+
+      const formats = [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.ITF
+      ];
+
+      try {
+        await scanner.start(
+          { facingMode: "environment" },
+          {
+            fps: 12,
+            qrbox: { width: 280, height: 140 },
+            formatsToSupport: formats
+          },
+          async function(decodedText) {
+            if (scanLocked) return;
+
+            scanLocked = true;
+            setStatus("Barcode ဖတ်ပြီးပါပြီ။ App ကို ပြန်ဖွင့်နေပါသည်...");
+
+            try {
+              await scanner.stop();
+            } catch (e) {}
+
+            const target = new URL(returnTo);
+            target.searchParams.set("barcode", decodedText);
+
+            window.location.href = target.toString();
+          },
+          function() {}
+        );
+
+        scanning = true;
+        setStatus("Camera ဖွင့်ထားပါပြီ။ Barcode ကို frame အတွင်းထားပါ။");
+
+      } catch (error) {
+        scanning = false;
+
+        setStatus(
+          "Camera ဖွင့်မရပါ။ Browser permission, HTTPS နှင့် Camera အသုံးပြုနေသော app များကို စစ်ပါ။"
+        );
+      }
+    }
+
+    async function stopCamera() {
+      if (scanner && scanning) {
+        try {
+          await scanner.stop();
+          scanner.clear();
+        } catch (e) {}
+
+        scanning = false;
+        setStatus("Camera ပိတ်ထားပါပြီ။");
+      }
+    }
+  </script>
+</body>
+</html>
